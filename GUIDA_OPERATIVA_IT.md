@@ -28,6 +28,7 @@ prodotti Windows. Il clone legge la sorgente locale già firmata e versionata:
 ```bash
 git clone --no-hardlinks /mnt/y/A_Lavoro/pj_stats_rust ~/pj_stats_rust-build
 cd ~/pj_stats_rust-build
+export PATH="$HOME/.cargo/bin:$PATH"
 python3 -B build_native.py
 ```
 

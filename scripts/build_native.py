@@ -43,10 +43,13 @@ def main():
         binary, tag, suffix = 'libpj_stats_rust.dylib', 'macosx_arm64' if arm else 'macosx_x86_64', '.abi3.so'
     else:
         parser.error('Unsupported native platform or architecture.')
-    cargo = shutil.which('cargo.exe' if sys.platform == 'win32' else 'cargo')
+    executable = 'cargo.exe' if sys.platform == 'win32' else 'cargo'
+    native_bin = Path(os.environ.get('CARGO_HOME', str(Path.home() / '.cargo'))) / 'bin'
+    cargo = str(native_bin / executable) if (native_bin / executable).is_file() else shutil.which(executable)
     if not cargo:
         parser.error('Cargo is required on PATH.')
     env = dict(os.environ, PYO3_PYTHON=sys.executable, PYTHONDONTWRITEBYTECODE='1')
+    env['PATH'] = str(Path(cargo).parent) + os.pathsep + env.get('PATH', '')
     if sys.platform == 'darwin':
         env['RUSTFLAGS'] = (env.get('RUSTFLAGS', '') + ' -C link-arg=-undefined -C link-arg=dynamic_lookup').strip()
     target_dir = args.target_dir.resolve()
@@ -83,7 +86,7 @@ def main():
         shutil.copy2(compiled, package / tag / filename)
     commit = subprocess.run(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], capture_output=True, text=True)
     report = {'version': version, 'platform': tag, 'target': target, 'python': sys.version,
-              'rust': subprocess.check_output(['rustc', '--version'], text=True).strip(),
+              'rust': subprocess.check_output(['rustc', '--version'], env=env, text=True).strip(),
               'sourceCommit': commit.stdout.strip() if commit.returncode == 0 else None,
               'sourceDigest': source_digest(), 'sha256': hashlib.sha256((destination / filename).read_bytes()).hexdigest(),
               'binary': filename, 'tests': 'PASSED', 'suites': ['test_native.py', 'test_repeated.py'],
