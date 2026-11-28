@@ -38,6 +38,9 @@ tolerances, not universal 1e-15 accuracy or clinical validity.
 - Build provenance now covers nested fixtures/examples, rejects input mutation,
   avoids attributing nested snapshots to ancestor Git repositories, and hashes
   the tested Python layer delivered with the binary.
+- File ordering in source digests uses explicit POSIX names, independent of
+  Windows case-insensitive Path ordering. Tested Python layers use LF on all
+  platforms, so their checksums can be compared directly across artifacts.
 
 ## Compatibility and statistical limits
 

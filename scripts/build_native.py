@@ -27,7 +27,8 @@ def source_digest():
                         *ROOT.glob('scripts/*.py'),
                         *ROOT.glob('examples/*.py'),
                         *(p for p in ROOT.glob('tests/**/*') if p.is_file()
-                          and '__pycache__' not in p.parts and p.suffix not in ('.pyc','.pyo'))]):
+                          and '__pycache__' not in p.parts and p.suffix not in ('.pyc','.pyo'))],
+                       key=lambda path: path.relative_to(ROOT).as_posix()):
         digest.update(path.relative_to(ROOT).as_posix().encode())
         digest.update(b'\0')
         digest.update(path.read_bytes().replace(b'\r\n', b'\n'))
@@ -96,8 +97,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix='native-check-', dir=output) as temporary:
         candidate = Path(temporary) / 'pj_stats_rust'
         (candidate / tag).mkdir(parents=True)
-        shutil.copy2(ROOT / 'python/pj_stats_rust/__init__.py', candidate / '__init__.py')
-        shutil.copy2(ROOT / 'python/pj_stats_rust/pj_helpers.py', candidate / 'pj_helpers.py')
+        for name in ('__init__.py','pj_helpers.py'):
+            (candidate/name).write_bytes((ROOT/'python/pj_stats_rust'/name).read_bytes().replace(b'\r\n',b'\n'))
         shutil.copy2(compiled, candidate / tag / filename)
         env['PJ_NATIVE_PATH'] = str(candidate.parent)
         for test in TEST_SUITES:
