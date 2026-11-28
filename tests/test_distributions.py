@@ -23,8 +23,10 @@ class DistributionTests(unittest.TestCase):
 
     def test_normale_cdf_sf(self):
         for x in [-30.0, -10.0, -3.0, -0.5, 0.0, 0.7, 4.0, 12.0]:
-            self.rel(rust.normale_cdf(x), ND.cdf(x), 1e-11)
-            self.rel(rust.normale_sf(x), ND.cdf(-x), 1e-11)
+            # NormalDist.cdf in CPython 3.13 uses (1+erf)/2 and loses tiny
+            # lower tails entirely. erfc is the independent stable oracle.
+            self.rel(rust.normale_cdf(x), .5*math.erfc(-x/math.sqrt(2)), 1e-11)
+            self.rel(rust.normale_sf(x), .5*math.erfc(x/math.sqrt(2)), 1e-11)
         self.assertEqual(rust.normale_cdf(float('inf')), 1.0)
         self.assertEqual(rust.normale_cdf(float('-inf')), 0.0)
 

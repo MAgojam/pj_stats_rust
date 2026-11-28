@@ -32,6 +32,9 @@ tolerances, not universal 1e-15 accuracy or clinical validity.
 - Rust unit tests were absent from the build runner. They exposed an ambiguous
   test literal, cancellation in a chi-square test reference, and cancellation
   at lnGamma(1/2). Exact constants are used for common shapes.
+- macOS CI with CPython 3.13 exposed cancellation in NormalDist.cdf used by a
+  test oracle (returning zero at -30). The reference now uses erfc; numerical
+  tolerances are unchanged. The native nonzero tail was not the defect.
 - Build provenance now covers nested fixtures/examples, rejects input mutation,
   avoids attributing nested snapshots to ancestor Git repositories, and hashes
   the tested Python layer delivered with the binary.
