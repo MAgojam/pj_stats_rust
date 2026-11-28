@@ -58,6 +58,10 @@ jobs:
           assert report['sourceCommit']==subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
           assert report['platform']=='${{ matrix.platform }}' and report['tests']=='PASSED'
           assert hashlib.sha256((root/report['binary']).read_bytes()).hexdigest()==report['sha256']
+          assert report['requiresPythonLayer'] and report['macosValidation']['verified']
+          assert report['macosValidation']['installName']=='@rpath/pj_stats_rust.abi3.so'
+          for name, digest in report['pythonFiles'].items():
+              assert hashlib.sha256((root/'python'/name).read_bytes()).hexdigest()==digest
           PY
       - uses: actions/upload-artifact@v4
         with:

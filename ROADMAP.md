@@ -1,22 +1,20 @@
-# Development roadmap
+# Roadmap
 
-Current baseline: library 1.1.0. This remains an unfinished private project.
+## 1.2.0
 
-## Current work
+Reviewed B1-B7 additions, B8-B9, studentized range, Tukey-Kramer, Games-Howell,
+balanced t/ANOVA power planning, raw precision and deterministic parallel streams.
+Independent reference fixtures and checksummed binary/Python artifacts.
 
-- Independent repository, build/test tooling and private native Apple CI.
-- Keep Windows and Ubuntu 26.04 WSL2 compilation local.
-- Preserve the existing Python API and independent numerical reference tests.
-- Stage only verified platform binaries into Pj; keep source and build caches out of JMOs.
+## Limits and follow-up
 
-## Future work requiring design and validation
-
-- Extend statistical coverage according to real Pj and other consumer needs.
-- Review numerical stability, performance and input validation against independent oracles.
-- Consider mixed-model approaches for incomplete repeated measures, uneven measurement
-  times and time-varying covariates. These are proposals, not implemented LMM features.
-- Maintain classical repeated-measures assumptions and clear interpretation in the manuals.
-- Version API/catalog changes explicitly and test both Pj interpreters and service callers.
-
-No dates or unimplemented capabilities are promised. Model extensions need an agreed
-statistical specification and reference implementation before coding.
+- Real macOS browser-download/quarantine JMO sideload remains separate from CI.
+- Agree Library source-build integration with jamovi Core Team.
+- Historical Mann-Whitney and Spearman keep asymptotic p-values; changing their
+  small-sample defaults requires a separate compatibility decision.
+- Repeated-measures GLM is not LMM; incomplete repeated measures/time-varying
+  covariates and mixed-model inference remain outside its implementation.
+- Power planning covers balanced common-SD t and fixed-effects one-way ANOVA,
+  not Welch, survival, mixed-model or multiplicity-aware power.
+- Rank-effect intervals are asymptotic, not exact distribution-free CIs.
+- Extend references for reported discrepancies. No universal 1e-15 tail claim.

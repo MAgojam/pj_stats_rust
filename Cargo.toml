@@ -1,6 +1,6 @@
 [package]
 name = "pj_stats_rust"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2024"
 license = "GPL-2.0-or-later"
 
@@ -9,5 +9,9 @@ license = "GPL-2.0-or-later"
 name = "pj_stats_rust"
 crate-type = ["cdylib"]
 
+[features]
+default = ["extension-module"]
+extension-module = ["pyo3/extension-module"]
+
 [dependencies]
-pyo3 = { version = "0.29", features = ["extension-module", "abi3-py310"] }
+pyo3 = { version = "0.29", features = ["abi3-py310"] }

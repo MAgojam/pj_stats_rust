@@ -13,15 +13,38 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+TEST_SUITES = ('test_native.py', 'test_repeated.py', 'test_helpers.py',
+               'test_bootstrap_ci.py', 'test_distributions.py', 'test_contingency.py',
+               'test_regression_multipla.py', 'test_presupposti.py', 'test_non_parametrici.py',
+               'test_audit_regressions.py', 'test_effects_resampling.py', 'test_extensions.py', 'test_examples.py')
 
 
 def source_digest():
     digest = hashlib.sha256()
-    for path in sorted([ROOT / 'Cargo.toml', ROOT / 'Cargo.lock', *ROOT.glob('src/**/*.rs')]):
+    for path in sorted([ROOT / 'Cargo.toml', ROOT / 'Cargo.lock', ROOT / 'COPYING',
+                        ROOT / 'build_native.py', ROOT / 'prepare_jmo_source.py',
+                        *ROOT.glob('src/**/*.rs'), *ROOT.glob('python/pj_stats_rust/*.py'),
+                        *ROOT.glob('scripts/*.py'),
+                        *ROOT.glob('examples/*.py'),
+                        *(p for p in ROOT.glob('tests/**/*') if p.is_file()
+                          and '__pycache__' not in p.parts and p.suffix not in ('.pyc','.pyo'))]):
         digest.update(path.relative_to(ROOT).as_posix().encode())
         digest.update(b'\0')
         digest.update(path.read_bytes().replace(b'\r\n', b'\n'))
     return digest.hexdigest()
+
+
+def prepare_macos_binary(binary, env):
+    # Modificare l'install name prima della firma; verificare il risultato reale.
+    name = '@rpath/pj_stats_rust.abi3.so'
+    subprocess.run(['install_name_tool', '-id', name, str(binary)], env=env, check=True)
+    subprocess.run(['codesign', '--force', '--sign', '-', str(binary)], env=env, check=True)
+    actual = subprocess.check_output(['otool', '-D', str(binary)], env=env, text=True).splitlines()
+    if len(actual) != 2 or actual[1].strip() != name:
+        raise RuntimeError('Unexpected macOS install name: ' + repr(actual))
+    subprocess.run(['codesign', '--verify', '--strict', str(binary)], env=env, check=True)
+    return dict(installName=name, signature='ad-hoc', verified=True,
+                quarantinedBrowserSideloadTested=False)
 
 
 def main():
@@ -53,12 +76,19 @@ def main():
     if sys.platform == 'darwin':
         env['RUSTFLAGS'] = (env.get('RUSTFLAGS', '') + ' -C link-arg=-undefined -C link-arg=dynamic_lookup').strip()
     target_dir = args.target_dir.resolve()
+    initial_digest = source_digest()
     command = [cargo, 'build', '--release', '--locked', '--target', target,
                '--target-dir', str(target_dir), '--manifest-path', str(ROOT / 'Cargo.toml')]
     if args.offline:
         command.append('--offline')
+    unit_command = command.copy()
+    # Tests are executables and must link libpython. Unix extension modules
+    # intentionally leave Python symbols to their host interpreter instead.
+    unit_command[1:2] = ['test', '--lib', '--no-default-features']
+    subprocess.run(unit_command, env=env, check=True)
     subprocess.run(command, env=env, check=True)
     compiled = target_dir / target / 'release' / binary
+    macos_validation = prepare_macos_binary(compiled, env) if sys.platform == 'darwin' else None
     version = re.search(r'^version\s*=\s*"([^"]+)"', (ROOT / 'Cargo.toml').read_text(encoding='utf-8'), re.M).group(1)
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -67,10 +97,13 @@ def main():
         candidate = Path(temporary) / 'pj_stats_rust'
         (candidate / tag).mkdir(parents=True)
         shutil.copy2(ROOT / 'python/pj_stats_rust/__init__.py', candidate / '__init__.py')
+        shutil.copy2(ROOT / 'python/pj_stats_rust/pj_helpers.py', candidate / 'pj_helpers.py')
         shutil.copy2(compiled, candidate / tag / filename)
         env['PJ_NATIVE_PATH'] = str(candidate.parent)
-        for test in ('test_native.py', 'test_repeated.py'):
+        for test in TEST_SUITES:
             subprocess.run([sys.executable, '-B', str(ROOT / 'tests' / test)], env=env, check=True)
+        if source_digest() != initial_digest:
+            raise RuntimeError('Source/test inputs changed during build. Use a fixed snapshot.')
         destination = output / tag
         destination.mkdir(parents=True, exist_ok=True)
         if (destination / filename).exists():
@@ -80,16 +113,28 @@ def main():
                 if (destination / name).exists():
                     shutil.copy2(destination / name, backup / name)
         shutil.copy2(compiled, destination / filename)
+        layer = destination / 'python'
+        layer.mkdir(exist_ok=True)
+        for name in ('__init__.py', 'pj_helpers.py'):
+            shutil.copy2(candidate / name, layer / name)
         package = output / 'python/pj_stats_rust'
         (package / tag).mkdir(parents=True, exist_ok=True)
         shutil.copy2(candidate / '__init__.py', package / '__init__.py')
+        shutil.copy2(candidate / 'pj_helpers.py', package / 'pj_helpers.py')
         shutil.copy2(compiled, package / tag / filename)
     commit = subprocess.run(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], capture_output=True, text=True)
+    git_root = subprocess.run(['git', '-C', str(ROOT), 'rev-parse', '--show-toplevel'], capture_output=True, text=True)
+    own_checkout = git_root.returncode == 0 and Path(git_root.stdout.strip()).resolve() == ROOT.resolve()
+    git_status = subprocess.run(['git', '-C', str(ROOT), 'status', '--porcelain'], capture_output=True, text=True) if own_checkout else None
+    python_files = {name: hashlib.sha256((destination / 'python' / name).read_bytes()).hexdigest()
+                    for name in ('__init__.py', 'pj_helpers.py')}
     report = {'version': version, 'platform': tag, 'target': target, 'python': sys.version,
               'rust': subprocess.check_output(['rustc', '--version'], env=env, text=True).strip(),
-              'sourceCommit': commit.stdout.strip() if commit.returncode == 0 else None,
-              'sourceDigest': source_digest(), 'sha256': hashlib.sha256((destination / filename).read_bytes()).hexdigest(),
-              'binary': filename, 'tests': 'PASSED', 'suites': ['test_native.py', 'test_repeated.py'],
+              'sourceCommit': commit.stdout.strip() if own_checkout and commit.returncode == 0 else None,
+              'sourceDirty': bool(git_status.stdout.strip()) if git_status is not None else None,
+              'sourceDigest': initial_digest, 'sha256': hashlib.sha256((destination / filename).read_bytes()).hexdigest(),
+              'pythonFiles': python_files, 'requiresPythonLayer': True, 'macosValidation': macos_validation,
+              'binary': filename, 'tests': 'PASSED', 'rustUnitTests': 'PASSED', 'suites': list(TEST_SUITES),
               'installedIntoPj': False}
     (destination / 'BUILD_NATIVE.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
     print('Native build and numerical references PASSED:', destination)

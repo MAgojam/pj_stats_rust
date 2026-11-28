@@ -28,7 +28,7 @@ else:
     def ignore(directory,names):
         excluded={n for n in names if n=='__pycache__'or n.endswith(('.pyc','.pyo'))}
         if Path(directory).resolve()==package.resolve():
-            excluded|={n for n in names if n not in ('__init__.py',a.platform)}
+            excluded|={n for n in names if n!=a.platform and not n.endswith('.py')}
         return excluded
     for name in ['R','inst','jamovi','data','man']:
         if(root/name).is_dir():shutil.copytree(root/name,destination/name,ignore=ignore)

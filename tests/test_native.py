@@ -1,5 +1,5 @@
 """Run with CPython >=3.10, standard library only. PJ_NATIVE_PATH selects a staged build."""
-import importlib, json, math, os, pathlib, random, statistics, sys, unittest
+import importlib, json, math, os, pathlib, random, re, statistics, sys, unittest
 PROJECT=pathlib.Path(__file__).resolve().parents[1]
 ROOT=pathlib.Path(os.environ.get('PJ_MODULE_ROOT',str(PROJECT/'tests/fixtures/pj')))
 sys.path.insert(0,os.environ.get('PJ_NATIVE_PATH',str(PROJECT/'dist/python')))
@@ -9,7 +9,11 @@ REF=json.loads(pathlib.Path(__file__).with_name('reference.json').read_text(enco
 class NativeTests(unittest.TestCase):
     def close(self,a,b,rel=2e-9,absolute=2e-12):
         self.assertTrue(math.isfinite(a) and math.isclose(a,b,rel_tol=rel,abs_tol=absolute),f'{a} != {b}')
-    def test_version(self): self.assertEqual(rust.__version__,json.loads((ROOT/'inst/extdata/mzPj_native_libraries.json').read_text())['libraries'][0]['version'])
+    def test_version(self):
+        version=re.search(r'^version\s*=\s*"([^"]+)"',(PROJECT/'Cargo.toml').read_text(),re.M).group(1)
+        self.assertEqual(rust.__version__,version)
+        if 'PJ_MODULE_ROOT' in os.environ:
+            self.assertEqual(rust.__version__,json.loads((ROOT/'inst/extdata/mzPj_native_libraries.json').read_text())['libraries'][0]['version'])
     def test_base_R_references(self):
         for record in REF['records']:
             y,x,g=record['y'],record['x'],record['g']
@@ -43,7 +47,7 @@ class NativeTests(unittest.TestCase):
                 self.close(ols['p_pendenza'],record['ols']['p'][1]);self.close(ols['se_pendenza'],record['ols']['se'][1]);self.close(ols['r2'],record['ols']['r2'])
     def test_small_df_mean_intervals(self):
         # 95% mean intervals depend on qt(.975,df), not a large-df approximation.
-        critical={1:12.7062047364321,2:4.30265272969614,3:3.18244630528426,5:2.57058183563631,10:2.22813885196494}
+        critical={1:12.706204736174705,2:4.302652729749464,3:3.18244630528371,5:2.5705818356363155,10:2.2281388519862747}
         for df,t in critical.items():
             values=list(map(float,range(df+1))); d=rust.descrittive_complete(values)
             self.close((d['ci_95_upper']-d['media'])/d['errore_std'],t)

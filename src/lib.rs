@@ -4,16 +4,29 @@
 pub mod anova;
 pub mod batch;
 pub mod bootstrap;
+pub mod bootstrap_ci;
+pub mod contingency;
 pub mod correlation;
 pub mod descriptives;
+pub mod descrittive_extra;
 pub mod distributions;
+pub mod distributions_api;
+pub mod effetti;
 pub mod hypothesis;
 pub mod linear;
 pub mod manova;
 pub mod matrix;
+pub mod non_parametrici;
+pub mod noncentrale;
+pub mod posthoc;
+pub mod potenza;
+pub mod presupposti;
 pub mod regression;
+pub mod regression_multipla;
 pub mod repeated;
 pub mod repeated_api;
+pub mod ricampionamento;
+pub mod ttest_colonne;
 pub mod validation;
 
 use pyo3::prelude::*;
@@ -38,7 +51,7 @@ fn calcola_somma(dati: Vec<f64>) -> PyResult<f64> {
 fn calcola_media(dati: Vec<f64>) -> PyResult<f64> {
     if dati.is_empty() {
         return Err(pyo3::exceptions::PyValueError::new_err(
-            "La lista dei dati non può essere vuota.",
+            "The data list cannot be empty.",
         ));
     }
     validation::finite(&dati, "dati")?;
@@ -221,6 +234,16 @@ fn bootstrap_media<'py>(
 /// Definizione del modulo Python compilato in Rust
 #[pymodule]
 fn pj_stats_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(descrittive_extra::descrittive_extra, m)?)?;
+    m.add_function(wrap_pyfunction!(ttest_colonne::ttest_colonne, m)?)?;
+    m.add_function(wrap_pyfunction!(posthoc::range_studentizzato_cdf, m)?)?;
+    m.add_function(wrap_pyfunction!(posthoc::range_studentizzato_quantile, m)?)?;
+    m.add_function(wrap_pyfunction!(posthoc::tukey_hsd, m)?)?;
+    m.add_function(wrap_pyfunction!(posthoc::games_howell, m)?)?;
+    m.add_function(wrap_pyfunction!(potenza::potenza_t, m)?)?;
+    m.add_function(wrap_pyfunction!(potenza::numerosita_t, m)?)?;
+    m.add_function(wrap_pyfunction!(potenza::potenza_anova, m)?)?;
+    m.add_function(wrap_pyfunction!(potenza::numerosita_anova, m)?)?;
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     m.add_function(wrap_pyfunction!(calcola_somma, m)?)?;
     m.add_function(wrap_pyfunction!(calcola_media, m)?)?;
@@ -244,10 +267,59 @@ fn pj_stats_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(batch::contingenza, m)?)?;
     m.add_function(wrap_pyfunction!(batch::statistiche_righe, m)?)?;
     m.add_function(wrap_pyfunction!(batch::bootstrap_statistica, m)?)?;
+    m.add_function(wrap_pyfunction!(bootstrap_ci::bootstrap_ci, m)?)?;
+    m.add_function(wrap_pyfunction!(contingency::fisher_esatto, m)?)?;
+    m.add_function(wrap_pyfunction!(contingency::mcnemar, m)?)?;
+    m.add_function(wrap_pyfunction!(contingency::chi2_yates, m)?)?;
+    m.add_function(wrap_pyfunction!(contingency::g_test, m)?)?;
+    m.add_function(wrap_pyfunction!(contingency::associazione_tabella, m)?)?;
+    m.add_function(wrap_pyfunction!(distributions_api::normale_cdf, m)?)?;
+    m.add_function(wrap_pyfunction!(distributions_api::normale_sf, m)?)?;
+    m.add_function(wrap_pyfunction!(distributions_api::normale_quantile, m)?)?;
+    m.add_function(wrap_pyfunction!(distributions_api::t_cdf, m)?)?;
+    m.add_function(wrap_pyfunction!(distributions_api::t_sf, m)?)?;
+    m.add_function(wrap_pyfunction!(distributions_api::t_quantile, m)?)?;
+    m.add_function(wrap_pyfunction!(distributions_api::chi2_cdf, m)?)?;
+    m.add_function(wrap_pyfunction!(distributions_api::chi2_sf, m)?)?;
+    m.add_function(wrap_pyfunction!(distributions_api::chi2_quantile, m)?)?;
+    m.add_function(wrap_pyfunction!(distributions_api::f_cdf, m)?)?;
+    m.add_function(wrap_pyfunction!(distributions_api::f_sf, m)?)?;
+    m.add_function(wrap_pyfunction!(distributions_api::f_quantile, m)?)?;
     m.add_function(wrap_pyfunction!(repeated_api::rm_anova, m)?)?;
     m.add_function(wrap_pyfunction!(repeated_api::rm_ancova, m)?)?;
     m.add_function(wrap_pyfunction!(repeated_api::rm_manova, m)?)?;
     m.add_function(wrap_pyfunction!(repeated_api::rm_mancova, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        regression_multipla::regressione_multipla,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(presupposti::shapiro_wilk, m)?)?;
+    m.add_function(wrap_pyfunction!(presupposti::levene, m)?)?;
+    m.add_function(wrap_pyfunction!(non_parametrici::wilcoxon_signed_rank, m)?)?;
+    m.add_function(wrap_pyfunction!(non_parametrici::kruskal_wallis, m)?)?;
+    m.add_function(wrap_pyfunction!(non_parametrici::dunn_posthoc, m)?)?;
+    m.add_function(wrap_pyfunction!(non_parametrici::kendall_tau, m)?)?;
+    m.add_function(wrap_pyfunction!(effetti::effetto_hedges, m)?)?;
+    m.add_function(wrap_pyfunction!(effetti::effetto_hedges_appaiato, m)?)?;
+    m.add_function(wrap_pyfunction!(effetti::cliff_delta, m)?)?;
+    m.add_function(wrap_pyfunction!(effetti::rank_biserial, m)?)?;
+    m.add_function(wrap_pyfunction!(effetti::rank_biserial_appaiato, m)?)?;
+    m.add_function(wrap_pyfunction!(noncentrale::nct_cdf, m)?)?;
+    m.add_function(wrap_pyfunction!(noncentrale::ncf_cdf, m)?)?;
+    m.add_function(wrap_pyfunction!(ricampionamento::test_permutazione, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        ricampionamento::test_permutazione_appaiato,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        ricampionamento::test_permutazione_correlazione,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(ricampionamento::bootstrap_confronto, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        ricampionamento::bootstrap_correlazione,
+        m
+    )?)?;
     Ok(())
 }
 

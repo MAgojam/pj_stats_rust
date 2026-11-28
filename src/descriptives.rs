@@ -41,7 +41,7 @@ pub fn descrittive_univariate<'py>(py: Python<'py>, dati: &[f64]) -> PyResult<Bo
     let n = dati.len();
     if n < 2 {
         return Err(PyValueError::new_err(
-            "Servono almeno 2 osservazioni valide per le statistiche descrittive.",
+            "At least 2 valid observations are required for descriptive statistics.",
         ));
     }
 

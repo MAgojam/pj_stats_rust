@@ -12,6 +12,8 @@ def main():
     parser.add_argument('--module', type=Path, required=True)
     parser.add_argument('--artifact', type=Path, required=True, help='Platform directory containing BUILD_NATIVE.json')
     parser.add_argument('--dry-run', action='store_true')
+    parser.add_argument('--python-layer', action='store_true',
+                        help='Also stage __init__.py and pj_helpers.py from python/pj_stats_rust (with backup).')
     args = parser.parse_args()
     root = args.module.resolve(strict=True)
     artifact = args.artifact.resolve(strict=True)
@@ -34,6 +36,19 @@ def main():
     if not destination.resolve().is_relative_to(root) or destination.is_symlink():
         parser.error('Unexpected destination path.')
     print(('Would stage: ' if args.dry_run else 'Staging: ') + str(destination))
+    layer = []
+    if report.get('requiresPythonLayer') and not args.python_layer:
+        parser.error('This artifact requires its tested Python layer. Add --python-layer.')
+    if args.python_layer:
+        source = artifact / 'python'
+        package = root / 'inst/python/pj_stats_rust'
+        layer = [(source / name, package / name) for name in ('__init__.py', 'pj_helpers.py')]
+        for origin, target in layer:
+            if not origin.is_file() or target.is_symlink() or not target.resolve().is_relative_to(root):
+                parser.error('Unexpected Python layer path: ' + str(target))
+            if hashlib.sha256(origin.read_bytes()).hexdigest() != report.get('pythonFiles', {}).get(origin.name):
+                parser.error('Python-layer checksum mismatch. Rebuild and test the artifact.')
+            print(('Would stage: ' if args.dry_run else 'Staging: ') + str(target))
     if args.dry_run:
         return
     backup = Path(__file__).resolve().parents[1] / 'dist/staging-backups' / datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d_%H%M%S_%f') / tag
@@ -43,6 +58,10 @@ def main():
     destination.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(binary, destination)
     shutil.copy2(artifact / 'BUILD_NATIVE.json', backup / 'STAGED_BUILD.json')
+    for origin, target in layer:
+        if target.exists():
+            shutil.copy2(target, backup / ('python_' + target.name))
+        shutil.copy2(origin, target)
     print('Native binary staged. Rebuild and test the Pj JMO separately; no JMO was modified.')
 
 

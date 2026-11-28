@@ -6,6 +6,14 @@ use std::f64::consts::PI;
 
 /// Approssimazione di Lanczos per ln(Gamma(z)) con precisione < 1e-14
 pub fn ln_gamma(z: f64) -> f64 {
+    // Exact constants avoid cancellation of the Lanczos sum at these common
+    // shapes (normal/erf use a=.5). Do not round general numerical results.
+    if z == 0.5 {
+        return 0.5 * PI.ln();
+    }
+    if z == 1.0 || z == 2.0 {
+        return 0.0;
+    }
     if z < 0.5 {
         // Formula di riflessione: Gamma(1-z) * Gamma(z) = pi / sin(pi * z)
         return PI.ln() - (PI * z).sin().abs().ln() - ln_gamma(1.0 - z);
@@ -98,15 +106,14 @@ pub fn student_t_two_tailed_p(t: f64, df: f64) -> f64 {
     betainc(0.5 * df, 0.5, x).clamp(0.0, 1.0)
 }
 
-/// Approssimazione erf(z)
+/// erf(x) esatta fino a ~1e-14: erf(|x|) = P(1/2, x^2) (gamma incompleta regolarizzata).
+/// Sostituisce la vecchia approssimazione di Abramowitz-Stegun (errore ~1e-7).
 pub fn erf(x: f64) -> f64 {
-    // Approssimazione di Winitzki con errore max < 1e-4 o Abramowitz & Stegun con precisione elevata
-    let t = 1.0 / (1.0 + 0.3275911 * x.abs());
-    let poly = t
-        * (0.254829592
-            + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
-    let ans = 1.0 - poly * (-x * x).exp();
-    if x >= 0.0 { ans } else { -ans }
+    if x.is_nan() {
+        return f64::NAN;
+    }
+    let valore = gammp(0.5, x * x);
+    if x >= 0.0 { valore } else { -valore }
 }
 
 /// CDF della distribuzione Normale Standard N(0, 1)
@@ -120,9 +127,37 @@ pub fn normal_two_tailed_p(z: f64) -> f64 {
     chi_squared_p_value(z * z, 1.0)
 }
 
-/// Quantile della distribuzione Normale Standard Z (inversa della CDF)
-/// Approssimazione razionale di Beasley-Springer-Moro / Acklam con errore < 1e-9
+/// Quantile della Normale Standard: stima di Acklam raffinata con un passo di Halley sulla
+/// coda inferiore (min(p, 1-p) è esatto, quindi il risultato è accurato anche per p vicino a 1).
+/// Precisione dell'ordine di 1e-15 (la sola stima di Acklam arrivava a ~1e-9).
 pub fn normal_quantile(p: f64) -> f64 {
+    if p.is_nan() {
+        return f64::NAN;
+    }
+    if p <= 0.0 {
+        return f64::NEG_INFINITY;
+    }
+    if p >= 1.0 {
+        return f64::INFINITY;
+    }
+    if p == 0.5 {
+        return 0.0;
+    }
+    let coda = p.min(1.0 - p);
+    let mut x = acklam_quantile(coda);
+    let densita = (-0.5 * x * x).exp() / (2.0 * PI).sqrt();
+    if densita > 0.0 && densita.is_finite() {
+        let u = (normal_cdf(x) - coda) / densita;
+        let corretto = x - u / (1.0 + 0.5 * x * u);
+        if corretto.is_finite() {
+            x = corretto;
+        }
+    }
+    if p < 0.5 { x } else { -x }
+}
+
+/// Stima iniziale razionale di Acklam (errore relativo < 1.2e-9), usata da normal_quantile.
+fn acklam_quantile(p: f64) -> f64 {
     if p <= 0.0 {
         return f64::NEG_INFINITY;
     }
@@ -299,4 +334,58 @@ pub fn chi_squared_p_value(chi2: f64, df: f64) -> f64 {
         }
     }
     f64::NAN
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quantile_normale_valori_noti() {
+        let noti = [
+            (0.975, 1.959963984540054),
+            (0.995, 2.5758293035489004),
+            (0.001, -3.090232306167813),
+        ];
+        for (p, atteso) in noti {
+            assert!((normal_quantile(p) - atteso).abs() < 1e-11, "p = {p}");
+        }
+    }
+
+    #[test]
+    fn quantile_normale_inverso_della_cdf_e_simmetrico() {
+        for k in 1..400 {
+            let p = k as f64 / 400.0;
+            let z = normal_quantile(p);
+            assert!((normal_cdf(z) - p).abs() < 1e-14, "p = {p}");
+            assert!(
+                (normal_quantile(1.0 - p) + z).abs() < 1e-13,
+                "simmetria p = {p}"
+            );
+        }
+        for esponente in 2..=300 {
+            let p = 10f64.powi(-esponente);
+            let z = normal_quantile(p);
+            let ricostruita = normal_cdf(z);
+            assert!(((ricostruita - p) / p).abs() < 1e-11, "p = {p}");
+        }
+    }
+
+    #[test]
+    fn erf_esatta() {
+        let noti = [
+            (0.5, 0.5204998778130465),
+            (1.0, 0.8427007929497149),
+            (2.0, 0.9953222650189527),
+        ];
+        for (x, atteso) in noti {
+            assert!(
+                (erf(x) - atteso).abs() < 1e-14,
+                "x = {x}: actual={}, expected={atteso}",
+                erf(x)
+            );
+            assert!((erf(-x) + atteso).abs() < 1e-14, "x = -{x}");
+        }
+        assert_eq!(erf(0.0), 0.0);
+    }
 }
